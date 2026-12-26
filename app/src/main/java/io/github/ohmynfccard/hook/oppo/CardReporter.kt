@@ -39,6 +39,25 @@ internal fun isPlaceholderCard(identity: CardIdentity, faceUrl: String?, name: S
     return faceUrl.isNullOrBlank() && label.length <= 2
 }
 
+/** 判断名称是否只是身份占位 */
+internal fun isPlaceholderCardName(name: String?, identity: CardIdentity): Boolean {
+    val value = name?.trim().orEmpty()
+    if (value.isEmpty()) return true
+    return value == identity.id.trim() || value == identity.fileKey.trim()
+}
+
+/** 新名称是占位时保留已有的有效名称 */
+internal fun resolveCardName(existingName: String?, incomingName: String?, identity: CardIdentity): String {
+    val incoming = incomingName?.trim().orEmpty()
+    val existing = existingName?.trim().orEmpty()
+    return when {
+        !isPlaceholderCardName(incoming, identity) -> incoming
+        !isPlaceholderCardName(existing, identity) -> existing
+        incoming.isNotEmpty() -> incoming
+        else -> existing.ifEmpty { identity.name.trim().ifEmpty { identity.id } }
+    }
+}
+
 internal fun HookState.recordCard(identity: CardIdentity, faceUrl: String?, name: String = "", balance: CardBalance? = null) {
     // 只有主进程可以上报卡片
     // 子进程上报会把名称翻回默认值，并把本地自定义路径换回远程默认地址
@@ -60,7 +79,8 @@ internal fun HookState.recordCard(identity: CardIdentity, faceUrl: String?, name
     if (pairCount.get() == 0L) pairCount.incrementAndGet()
     val key = Wallets.configKey(walletPackage, identity.fileKey)
     val normUrl = dedupeUrl(faceUrl)
-    val normName = name.ifBlank { identity.name }.trim()
+    val existingName = detected[key]?.optString("name", "")
+    val normName = resolveCardName(existingName, name.ifBlank { identity.name }, identity)
     var duplicateKey: String? = null
     var duplicate: JSONObject? = null
     if (normUrl != null) {
@@ -89,7 +109,8 @@ internal fun HookState.recordCard(identity: CardIdentity, faceUrl: String?, name
             // 合并到优先保留 AID 的记录，并更新它当前的卡面/名称/余额
             try {
                 duplicate.put("lastSeen", System.currentTimeMillis())
-                if (!name.isBlank()) duplicate.put("name", name)
+                val mergedName = resolveCardName(duplicate.optString("name", ""), name, identity)
+                if (mergedName.isNotBlank()) duplicate.put("name", mergedName)
                 if (faceUrl != null) duplicate.put("faceUrl", faceUrl)
                 if (balance != null) duplicate.put("balance", balance.toJson())
                 detected[duplicateKey] = duplicate
