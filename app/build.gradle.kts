@@ -29,10 +29,11 @@ android {
         minSdk = 33
         targetSdk = 37
         ndk {
+            //noinspection ChromeOsAbiSupport
             abiFilters += "arm64-v8a"
         }
         versionCode = gitCommitCount
-        versionName = "1.0.0-beta.0"
+        versionName = "1.0.0-rc.0"
 
         val libxposedVersion = libs.versions.libxposed.get()
         val dexkitVersion = libs.versions.dexkit.get()
