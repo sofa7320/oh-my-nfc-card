@@ -46,6 +46,10 @@ internal fun BridgeState.setOriginalInvalidatedListener(listener: (String, Strin
     originalInvalidatedListener = listener
 }
 
+internal fun BridgeState.setLocalOriginalRequestListener(listener: (String, String, String) -> Unit) {
+    localOriginalRequestListener = listener
+}
+
 internal fun BridgeState.pendingCardCount(): Int = synchronized(pendingCards) { pendingCards.size }
 
 internal fun BridgeState.pendingOplogCount(): Int = synchronized(pendingOplogs) { pendingOplogs.size }

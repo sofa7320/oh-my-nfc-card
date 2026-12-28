@@ -25,12 +25,13 @@ internal fun HookState.handleFaceSource(identity: CardIdentity, faceUrl: String)
     }
 }
 
-internal fun HookState.readLocalFaceAndSend(identity: CardIdentity, path: String) {
+internal fun HookState.readLocalFaceAndSend(identity: CardIdentity, path: String, force: Boolean = false) {
     try {
-        if (!OppoBridge.originalNeeded(identity.type, identity.id)) return
+        if (!force && !OppoBridge.originalNeeded(identity.type, identity.id)) return
         val file = File(path)
         if (!file.isFile) {
             bumpSource("none")
+            OppoBridge.oplog("oppo", "local-file-missing", HLog.maskKey(identity.fileKey))
             return
         }
         val raw = file.readBytes()
@@ -39,7 +40,11 @@ internal fun HookState.readLocalFaceAndSend(identity: CardIdentity, path: String
             return
         }
         val bytes = shrink(raw) ?: run {
-            val bitmap = BitmapFactory.decodeFile(path) ?: return
+            val bitmap = BitmapFactory.decodeFile(path)
+            if (bitmap == null) {
+                OppoBridge.oplog("oppo", "local-file-decode-fail", HLog.maskKey(identity.fileKey))
+                return
+            }
             val out = encodeJpeg(bitmap, 85)
             bitmap.recycle()
             out
@@ -52,13 +57,68 @@ internal fun HookState.readLocalFaceAndSend(identity: CardIdentity, path: String
             captureCount.incrementAndGet()
             bumpSource("file")
             OppoBridge.sendOriginal(identity.type, identity.id, bytes)
-            OppoBridge.oplog("oppo", "local-file-captured", "${HLog.maskKey(identity.fileKey)} ${bytes.size}B")
+            OppoBridge.oplog(
+                "oppo",
+                if (force) "local-file-refreshed" else "local-file-captured",
+                "${HLog.maskKey(identity.fileKey)} ${bytes.size}B",
+            )
         } else {
             bumpSource("none")
+            OppoBridge.oplog("oppo", "local-file-save-fail", HLog.maskKey(identity.fileKey))
         }
     } catch (t: Throwable) {
         OppoBridge.oplog("oppo", "local-file-fail", t.javaClass.simpleName)
         bumpSource("none")
+    }
+}
+
+/** 构造带当前显示名称的卡面身份，供原图补抓使用 */
+private fun HookState.identityForCapture(type: String, id: String): CardIdentity {
+    val scoped = detected["$walletPackage|$type:$id"]
+    val latest = detected["$type:$id"] ?: scoped
+    val name = latest?.optString("name", "")?.trim().orEmpty().ifEmpty { id }
+    return CardIdentity(type, id, name)
+}
+
+/**
+ * 面板请求从指定钱包私有路径抓取当前卡面
+ *
+ * 用于门禁卡钱包原生自定义卡面：路径只允许位于本钱包自己的数据目录内
+ */
+internal fun HookState.captureRequestedLocalOriginal(type: String, id: String, rawPath: String) {
+    try {
+        val norm = normalizeUrl(rawPath) ?: return
+        if (isHttpUrl(norm)) return
+        if (!norm.startsWith("/data/user/0/$walletPackage/")) return
+        if (!fileExists(norm)) {
+            OppoBridge.oplog("oppo", "local-file-missing", HLog.maskKey("$type:$id"))
+            return
+        }
+        lastFaceSource["$type:$id"] = norm
+        val identity = identityForCapture(type, id)
+        worker.execute { readLocalFaceAndSend(identity, norm, force = true) }
+    } catch (_: Throwable) {
+    }
+}
+
+/**
+ * 钱包原图缓存被清除（模块刷新或卡面变化）后，立即从已知本地来源重抓
+ *
+ * 避免只删文件、等不到模型 getter 再次触发而长期缺少卡面
+ */
+internal fun HookState.onOriginalInvalidated(type: String, id: String) {
+    try {
+        val key = "$type:$id"
+        val local = (if (type == "access") entranceLocalOf(id) else null)
+            ?: lastFaceSource[key]?.takeIf { !isHttpUrl(it) && fileExists(it) }
+            ?: entranceLocalOf(id)
+        if (local.isNullOrBlank()) return
+        val norm = normalizeUrl(local) ?: return
+        if (isHttpUrl(norm)) return
+        lastFaceSource[key] = norm
+        val identity = identityForCapture(type, id)
+        worker.execute { readLocalFaceAndSend(identity, norm, force = true) }
+    } catch (_: Throwable) {
     }
 }
 

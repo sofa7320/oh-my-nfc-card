@@ -33,7 +33,8 @@ import java.util.concurrent.atomic.AtomicLong
  * Protocol:
  *   wallet -> panel: HELLO / CARDS / CARD / CARDS_FULL / OPLOG / ORIGINAL / ORIGINAL_INVALID / PONG /
  *                     WALLET_CONFIG / WALLET_FACE / WALLET_STATE_END
- *   panel -> wallet: CONFIG / PUT / DEL / REQ_CARDS / REQ_ORIGINAL / DEL_ORIGINAL / PING / REQ_WALLET_STATE
+ *   panel -> wallet: CONFIG / PUT / DEL / REQ_CARDS / REQ_ORIGINAL / DEL_ORIGINAL / PING / REQ_WALLET_STATE /
+ *                     REQ_LOCAL_ORIGINAL
  *
  * CARDS_FULL\t<wallet>\t<json> 为带替换语义的全量卡片快照
  * 按该钱包替换旧卡片集合，用于钱包端移除卡片后同步删除面板里的历史记录
@@ -55,6 +56,9 @@ object PanelBridgeServer {
 
     /** 钱包端状态恢复完成后通知界面刷新的本地广播 */
     const val ACTION_WALLET_RESTORED = "io.github.ohmynfccard.WALLET_RESTORED"
+
+    /** 钱包侧卡面快照更新后通知首页刷新 */
+    const val ACTION_ORIGINAL_UPDATED = "io.github.ohmynfccard.ORIGINAL_UPDATED"
 
     /** Unified explicit loopback ports (panel + wallet use the same literal list). */
     private val PORTS = intArrayOf(47131, 47132, 47133, 47134, 47135)
@@ -110,6 +114,9 @@ object PanelBridgeServer {
 
     private val walletRestoreLock = Any()
     private val walletRestoreBuffers = HashMap<String, WalletRestoreBuffer>()
+
+    /** 本地路径卡面缺原图时的请求节流 */
+    private val localOriginalRequestAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val boundPorts = CopyOnWriteArrayList<Int>()
 
     private class Client(
@@ -254,6 +261,7 @@ object PanelBridgeServer {
                             FaceRepository.reportCards(ctx, arr.toString())
                             reportVersion.incrementAndGet()
                             OpLog.record(ctx, "bridge", "cards-merge", "n=${arr.length()}")
+                            requestMissingLocalOriginals(ctx, client, arr)
                         }
                     } catch (_: Throwable) {
                     }
@@ -273,6 +281,7 @@ object PanelBridgeServer {
                                 "wallet=$wallet n=${arr.length()}",
                             )
                         }
+                        requestMissingLocalOriginals(ctx, client, arr)
                     } catch (_: Throwable) {
                     }
                 }
@@ -280,8 +289,10 @@ object PanelBridgeServer {
             "CARD" -> {
                 if (parts.size >= 2) {
                     try {
-                        FaceRepository.reportCards(ctx, JSONArray().put(JSONObject(parts[1])).toString())
+                        val arr = JSONArray().put(JSONObject(parts[1]))
+                        FaceRepository.reportCards(ctx, arr.toString())
                         reportVersion.incrementAndGet()
+                        requestMissingLocalOriginals(ctx, client, arr)
                     } catch (_: Throwable) {
                     }
                 }
@@ -359,12 +370,46 @@ object PanelBridgeServer {
         }
     }
 
+    /** 为上报中只有钱包私有路径的卡面补发本地原图请求 */
+    private fun requestMissingLocalOriginals(ctx: Context, client: Client, arr: JSONArray) {
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val type = obj.optString("type")
+            val id = obj.optString("identity")
+            val url = obj.optString("faceUrl")
+            if (type.isEmpty() || id.isEmpty() || url.isBlank()) continue
+            if (!(url.startsWith("file://") || url.startsWith("/"))) continue
+            val snapshot = FaceRepository.originalSnapshotFile(ctx, type, id)
+            if (snapshot != null && snapshot.isFile && snapshot.length() > 0L) continue
+            val key = "$type:$id"
+            val now = System.currentTimeMillis()
+            val last = localOriginalRequestAt[key] ?: 0L
+            if (now - last < 5_000L) continue
+            localOriginalRequestAt[key] = now
+            val path = url.removePrefix("file://")
+            sendTo(
+                client,
+                "REQ_LOCAL_ORIGINAL\t$type\t$id\t" + BridgeCodec.encode(path.toByteArray(Charsets.UTF_8)),
+            )
+            OpLog.record(ctx, "bridge", "local-original-request", OpLog.maskKey(key))
+        }
+    }
+
     private fun writeOriginal(ctx: Context, type: String, id: String, bytes: ByteArray) {
         try {
             val file = File(File(ctx.filesDir, ORIGINALS_DIR), Hashing.sha256Hex("$type:$id") + ".jpg")
-            AtomicFiles.writeBytes(file, bytes)
-            FaceImageLoader.evict(file.absolutePath)
-            OpLog.record(ctx, "oppo", "original-saved", "${OpLog.maskKey("$type:$id")} ${bytes.size}B")
+            val changed = !file.isFile || file.length() != bytes.size.toLong() || !file.readBytes().contentEquals(bytes)
+            if (changed) {
+                AtomicFiles.writeBytes(file, bytes)
+                FaceImageLoader.evict(file.absolutePath)
+                OpLog.record(ctx, "oppo", "original-saved", "${OpLog.maskKey("$type:$id")} ${bytes.size}B")
+                try {
+                    ctx.sendBroadcast(Intent(ACTION_ORIGINAL_UPDATED).setPackage(ctx.packageName))
+                } catch (_: Throwable) {
+                }
+            } else {
+                OpLog.record(ctx, "oppo", "original-unchanged", "${OpLog.maskKey("$type:$id")} ${bytes.size}B")
+            }
         } catch (_: Throwable) {
         }
     }
@@ -475,6 +520,21 @@ object PanelBridgeServer {
     }
 
     fun refreshOriginal(ctx: Context, type: String, id: String) {
+        val faceUrl = try {
+            FaceRepository.reportSnapshot(ctx).cards
+                .firstOrNull { it.key.type == type && it.key.id == id }
+                ?.faceUrl
+        } catch (_: Throwable) {
+            null
+        }
+        if (!faceUrl.isNullOrBlank() && (faceUrl.startsWith("/") || faceUrl.startsWith("file://"))) {
+            val path = faceUrl.removePrefix("file://")
+            broadcast(
+                "REQ_LOCAL_ORIGINAL\t$type\t$id\t" + BridgeCodec.encode(path.toByteArray(Charsets.UTF_8)),
+            )
+            OpLog.record(ctx, "bridge", "refresh-original-local", OpLog.maskKey("$type:$id"))
+            return
+        }
         broadcast("DEL_ORIGINAL\t$type\t$id")
         OpLog.record(ctx, "bridge", "refresh-original", OpLog.maskKey("$type:$id"))
     }

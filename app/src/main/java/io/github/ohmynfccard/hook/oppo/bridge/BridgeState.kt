@@ -44,6 +44,7 @@ internal object BridgeState {
     @Volatile var cardSnapshotSupplier: (() -> String)? = null
     @Volatile var cardSnapshotReadySupplier: (() -> Boolean)? = null
     @Volatile var originalInvalidatedListener: ((String, String) -> Unit)? = null
+    @Volatile var localOriginalRequestListener: ((String, String, String) -> Unit)? = null
 
     // 面板未运行时产生的 CARD/OPLOG 帧先入队，重连后统一 flush
     const val MAX_PENDING_CARDS = 500

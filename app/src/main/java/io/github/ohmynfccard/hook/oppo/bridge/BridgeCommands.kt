@@ -39,6 +39,17 @@ internal fun BridgeState.handleDownstream(line: String) {
                 }
             }
         }
+        "REQ_LOCAL_ORIGINAL" -> {
+            if (parts.size >= 4) {
+                val path = BridgeCodec.decode(parts[3])?.toString(Charsets.UTF_8).orEmpty()
+                if (path.isNotEmpty()) {
+                    try {
+                        localOriginalRequestListener?.invoke(parts[1], parts[2], path)
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        }
         "REQ_CARDS" -> {
             val snapshot = cardSnapshotSupplier?.invoke() ?: "[]"
             sendLine("CARDS\t$snapshot")

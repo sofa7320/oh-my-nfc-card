@@ -319,7 +319,9 @@ internal fun rememberHomeDataController(
                 controller.onWalletRestored()
             }
         }
-        val filter = IntentFilter(PanelBridgeServer.ACTION_WALLET_RESTORED)
+        val filter = IntentFilter(PanelBridgeServer.ACTION_WALLET_RESTORED).apply {
+            addAction(PanelBridgeServer.ACTION_ORIGINAL_UPDATED)
+        }
         try {
             if (Build.VERSION.SDK_INT >= 33) {
                 ctx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)

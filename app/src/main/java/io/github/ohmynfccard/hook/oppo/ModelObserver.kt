@@ -8,6 +8,7 @@ import io.github.ohmynfccard.hook.api.MethodHook
 import io.github.ohmynfccard.hook.balance.WalletBalanceExtractors
 import io.github.ohmynfccard.hook.oppo.bridge.OppoBridge
 import io.github.ohmynfccard.hook.safeAfter
+import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -228,14 +229,67 @@ internal fun HookState.updateEntranceMeta(card: Any): String? {
     if (aid.isEmpty()) return null
     fun str(name: String): String =
         (fieldByName(card, name)?.get(card) as? String)?.trim().orEmpty()
-    entranceMeta[aid] = EntranceMeta(
+    val next = EntranceMeta(
         cardName = str("cardName"),
         cardImgUrl = str("cardImgUrl"),
         localImgPath = str("localImgPath"),
         localImgSelPath = str("localImgSelPath"),
         appCode = str("appCode"),
     )
+    val previous = entranceMeta.put(aid, next)
+    if (previous != next) persistEntranceCache()
     return aid
+}
+
+private fun HookState.entranceCacheFile(): File =
+    File("/data/user/0/$walletPackage/files/ohmynfccard/entrance_meta.json")
+
+/** 加载上次进程观测到的门禁元数据，新进程不必等卡包页面渲染即可优先使用钱包自定义卡面 */
+internal fun HookState.loadEntranceCache() {
+    try {
+        val f = entranceCacheFile()
+        if (!f.isFile) return
+        val obj = JSONObject(f.readText(Charsets.UTF_8))
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val aid = keys.next()
+            val item = obj.optJSONObject(aid) ?: continue
+            entranceMeta[aid] = EntranceMeta(
+                cardName = item.optString("cardName", ""),
+                cardImgUrl = item.optString("cardImgUrl", ""),
+                localImgPath = item.optString("localImgPath", ""),
+                localImgSelPath = item.optString("localImgSelPath", ""),
+                appCode = item.optString("appCode", ""),
+            )
+        }
+    } catch (_: Throwable) {
+    }
+}
+
+private fun HookState.persistEntranceCache() {
+    try {
+        val obj = JSONObject()
+        for ((aid, meta) in entranceMeta) {
+            obj.put(
+                aid,
+                JSONObject()
+                    .put("cardName", meta.cardName)
+                    .put("cardImgUrl", meta.cardImgUrl)
+                    .put("localImgPath", meta.localImgPath)
+                    .put("localImgSelPath", meta.localImgSelPath)
+                    .put("appCode", meta.appCode),
+            )
+        }
+        val f = entranceCacheFile()
+        f.parentFile?.mkdirs()
+        val tmp = File(f.absolutePath + ".tmp")
+        tmp.writeText(obj.toString(), Charsets.UTF_8)
+        if (!tmp.renameTo(f)) {
+            f.delete()
+            tmp.renameTo(f)
+        }
+    } catch (_: Throwable) {
+    }
 }
 
 /** 重新上报门禁卡 */

@@ -74,12 +74,19 @@ internal fun HookState.installEngine(classLoader: ClassLoader, processName: Stri
         ProviderClient.walletPackage = walletPackage
         // OPPO IPC 回环 socket 桥
         OppoBridge.start(walletPackage) { buildEngineStateJson() }
+        HookState.loadEntranceCache()
         OppoBridge.setConfigListener { refreshAll() }
         OppoBridge.setConnectedListener { pushAllNow() }
         OppoBridge.setCardSnapshotSupplier { buildCardsJson() }
         OppoBridge.setCardSnapshotReadySupplier { cardsSnapshotReady }
         FaceServer.start { FaceServer.urlsFromCards(buildCardsJson()) }
-        OppoBridge.setOriginalInvalidatedListener { type, id -> FaceCapture.invalidate(type, id) }
+        OppoBridge.setOriginalInvalidatedListener { type, id ->
+            FaceCapture.invalidate(type, id)
+            HookState.onOriginalInvalidated(type, id)
+        }
+        OppoBridge.setLocalOriginalRequestListener { type, id, path ->
+            HookState.captureRequestedLocalOriginal(type, id, path)
+        }
         FaceCapture.backend = object : FaceCapture.Backend {
             override fun snapshotNeeded(type: String, id: String): Boolean =
                 OppoBridge.originalNeeded(type, id)

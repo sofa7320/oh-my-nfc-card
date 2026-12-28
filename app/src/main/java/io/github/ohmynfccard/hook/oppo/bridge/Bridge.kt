@@ -7,7 +7,7 @@ import java.io.File
  * 欧加系钱包侧回环桥
  *
  *   钱包  --HELLO/CARD/OPLOG/ORIGINAL-->  127.0.0.1:47131..47135（面板 PanelBridgeServer）
- *   钱包  <--CONFIG/PUT/DEL/REQ_ORIGINAL-- 面板
+ *   钱包  <--CONFIG/PUT/DEL/REQ_ORIGINAL/REQ_LOCAL_ORIGINAL-- 面板
  *
  * 本地存储 /data/user/0/<walletPkg>/files/ohmynfccard/
  *     config.json      面板 CONFIG 载荷：version/cards/types/hidden/typeHidden
@@ -47,6 +47,10 @@ object OppoBridge {
 
     fun setOriginalInvalidatedListener(listener: (String, String) -> Unit) {
         BridgeState.setOriginalInvalidatedListener(listener)
+    }
+
+    fun setLocalOriginalRequestListener(listener: (String, String, String) -> Unit) {
+        BridgeState.localOriginalRequestListener = listener
     }
 
     fun pendingCardCount(): Int = BridgeState.pendingCardCount()

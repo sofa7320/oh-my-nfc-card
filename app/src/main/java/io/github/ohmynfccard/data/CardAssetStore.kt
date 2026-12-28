@@ -160,9 +160,10 @@ object CardAssetStore {
         val hooked = originalSnapshotFile(ctx, card.type, card.key.id)
         val url = card.faceUrl
         if (url.isNullOrBlank() || card.key.id == CardKey.TYPE_DEFAULT_ID) return hooked
+        val isLocalPath = url.startsWith("/") || url.startsWith("file://")
         val sha = Hashing.sha256Hex(card.key.fileKey)
         val downloaded = File(cacheOriginalsDir(ctx), "$sha.jpg")
-        if (!downloaded.isFile || downloaded.length() <= 0L) {
+        if (!isLocalPath && (!downloaded.isFile || downloaded.length() <= 0L)) {
             try {
                 downloadFaceToFile(url, downloaded)
             } catch (t: Throwable) {
