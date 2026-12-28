@@ -1,0 +1,61 @@
+package io.github.sofa7320.ohmynfccard.ui.balance
+
+import io.github.sofa7320.ohmynfccard.data.CardBalance
+import io.github.sofa7320.ohmynfccard.data.CardInfo
+import io.github.sofa7320.ohmynfccard.data.CardKey
+import io.github.sofa7320.ohmynfccard.data.CardTypes
+import io.github.sofa7320.ohmynfccard.data.WalletScope
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class CardBalanceAdapterTest {
+
+    private fun card(
+        walletPackage: String,
+        type: String = CardTypes.TRANSIT,
+        balance: CardBalance? = null,
+    ): CardInfo = CardInfo(
+        key = CardKey(type, "card_1"),
+        name = "测试卡",
+        walletPackage = walletPackage,
+        walletKind = WalletScope.kindOf(walletPackage),
+        balance = balance,
+    )
+
+    @Test
+    fun `余额显示格式保持一致`() {
+        val expected = "余额：82.00 元"
+        assertEquals(expected, card(WalletScope.OPPO, balance = CardBalance(8200L)).balanceDisplayText())
+        assertEquals(expected, card(WalletScope.HONOR, balance = CardBalance(8200L)).balanceDisplayText())
+        assertEquals(expected, card(WalletScope.XIAOMI, balance = CardBalance(8200L)).balanceDisplayText())
+    }
+
+    @Test
+    fun `小数部分保留2位`() {
+        assertEquals(
+            "余额：41.60 元",
+            card(WalletScope.HONOR, balance = CardBalance(4160L)).balanceDisplayText(),
+        )
+        assertEquals(
+            "余额：6.00 元",
+            card(WalletScope.XIAOMI, balance = CardBalance(600L)).balanceDisplayText(),
+        )
+    }
+
+    @Test
+    fun `余额非正数的卡片会返回 null，UI 回退到卡片类型`() {
+        assertNull(card(WalletScope.HONOR, type = CardTypes.TRANSIT, balance = null).balanceDisplayText())
+        assertNull(card(WalletScope.HONOR, type = CardTypes.ACCESS, balance = null).balanceDisplayText())
+        assertNull(card(WalletScope.XIAOMI, type = CardTypes.TRANSIT, balance = CardBalance(0L)).balanceDisplayText())
+        assertNull(card(WalletScope.OPPO, type = CardTypes.TRANSIT, balance = CardBalance(-100L)).balanceDisplayText())
+    }
+
+    @Test
+    fun `非人民币货币以货币代码作为单位`() {
+        assertEquals(
+            "余额：12.50 HKD",
+            card(WalletScope.HONOR, balance = CardBalance(1250L, "HKD")).balanceDisplayText(),
+        )
+    }
+}

@@ -59,12 +59,12 @@ pwsh -File scripts/build.ps1
 ## 项目结构
 
 ```
-app/src/main/java/io/github/ohmynfccard/
+app/src/main/java/io/github/sofa7320/ohmynfccard/
 ├─ hook/             # Xposed 显示层 hook、Provider 客户端（跨进程异步）
-├─ ui/               # Miuix 编辑面板（预览、滑杆、贴纸、字体、ZIP 入口）
+├─ ui/               # 编辑面板（预览、滑杆、贴纸、字体、ZIP 入口）
 ├─ data/             # 配置模型（JSON）、FaceRepository、ZIP 导入导出
 ├─ FaceRenderer.kt   # 卡面合成（预览与导出共用同一渲染管线）
-└─ FaceProvider.kt   # 只读 ContentProvider（content://io.github.ohmynfccard.face）
+└─ FaceProvider.kt   # 只读 ContentProvider（content://io.github.sofa7320.ohmynfccard.face）
 ```
 
 架构、hook 清单、Provider 契约、线程/版本策略详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
@@ -112,7 +112,7 @@ chore: 构建/依赖/杂项
 
 提 Issue 时请附：
 
-- 设备型号、系统版本（MagicOS/Android）、荣耀钱包版本、LSPosed 版本；
+- 设备型号、定制 OS 或 Android 版本、钱包 App 版本、LSPosed 版本；
 - 模块版本（面板首页显示 `vX.Y.Z`）；
 - 复现步骤、期望结果、实际结果；
 - 截图/录屏、logcat / LSPosed 日志（涉及 hook 时）；
@@ -135,10 +135,9 @@ chore: 构建/依赖/杂项
 - 推送 `v*` 标签后，Actions 的 `release` job 会：
   - 使用仓库 secrets 解码 keystore，执行 `:app:assembleRelease`（**release 签名**）；
   - 从 `CHANGELOG.md` 提取该版本小节生成 **Release 正文**（本次更新内容 + 安装说明 + 资产列表）；
-  - 发布 `OhMyNfcCard-vX.Y.Z.apk`、`.sha256`、`NOTICE.md`。
-- 签名密钥与 secrets 配置见 [docs/RELEASE.md](docs/RELEASE.md)。
+  - 发布 `OhMyNfcCard-vX.Y.Z-signed.apk`
 - 发版后核对 Release 正文与 APK 版本号（面板首页显示 `vX.Y.Z`）。
 
 ## 许可证
 
-本项目以 [GNU General Public License v3.0](LICENSE) 发布；第三方组件声明见 [NOTICE.md](NOTICE.md)。
+本项目以 [GNU General Public License v3.0](LICENSE) 发布。

@@ -81,12 +81,12 @@
 
         <!--
           Read-only FaceProvider:
-            content://io.github.ohmynfccard.face/card/<sha256hex(fileKey)>?v=<version> -> JPEG
+            content://io.github.sofa7320.ohmynfccard.face/card/<sha256hex(fileKey)>?v=<version> -> JPEG
             ContentResolver.call(): config / report / getReport / ping / getFaceConfig / getAllConfigs
         -->
         <provider
             android:name=".FaceProvider"
-            android:authorities="io.github.ohmynfccard.face"
+            android:authorities="io.github.sofa7320.ohmynfccard.face"
             android:exported="true"
             android:grantUriPermissions="false" />
 

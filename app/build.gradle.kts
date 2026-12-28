@@ -16,7 +16,7 @@ val gitCommitCount: Int = try {
 }
 
 android {
-    namespace = "io.github.ohmynfccard"
+    namespace = "io.github.sofa7320.ohmynfccard"
     buildToolsVersion = "37.0.0"
     compileSdk {
         version = release(37) {
@@ -25,7 +25,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.ohmynfccard"
+        applicationId = "io.github.sofa7320.ohmynfccard"
         minSdk = 33
         targetSdk = 37
         ndk {

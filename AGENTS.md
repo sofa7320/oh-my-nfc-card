@@ -6,7 +6,7 @@
 ## 1. 项目概览
 
 - **是什么**：单 APK 的 LSPosed 模块 + 应用内 Compose 编辑面板，用于替换手机钱包里的卡片卡面。
-- **包名 / 命名空间**：`io.github.ohmynfccard`（hook 入口 `java_init.list`、Provider authority `io.github.ohmynfccard.face`、配置广播 action 等均绑定该包名，改名需同步迁移）。
+- **包名 / 命名空间**：`io.github.sofa7320.ohmynfccard`（hook 入口 `java_init.list`、Provider authority `io.github.sofa7320.ohmynfccard.face`、配置广播 action 等均绑定该包名，改名需同步迁移）。
 - **支持的受支持钱包**（`hook/Wallets.kt`、`data/WalletScope.kt`）：
   - 荣耀钱包 `com.hihonor.wallet` —— 走只读 ContentProvider（`FaceProvider` + `ProviderClient`）。
   - OPPO / 一加 / 真我系 `com.finshell.wallet` 及同族候选包 —— 走本机回环 Socket 桥（`PanelBridgeServer`，`127.0.0.1:47131..47135`）。
@@ -31,7 +31,7 @@ Gradle 9.9.3、JDK 21、AGP 9.5.3、Kotlin 2.5.0、compileSdk 37.2 / targetSdk 3
 ## 3. 目录结构与职责
 
 ```
-app/src/main/java/io/github/ohmynfccard/
+app/src/main/java/io/github/sofa7320/ohmynfccard/
 ├─ hook/                     # 运行在钱包进程内的 hook（仅 api-102）
 │  ├─ api/HookApi.kt         # 基于 libxposed API 102 的内部 hook 封装（HookBridge/HookHelpers 等）
 │  ├─ honor/                 # 荣耀引擎：FaceHookEngine、HonorClassDiscovery、FaceEnforcer
@@ -64,7 +64,7 @@ app/src/main/java/io/github/ohmynfccard/
 │  ├─ theme/AppTheme.kt      # 双主题与外观
 │  ├─ theme/UiScale.kt       # 缩放档位/吸附/百分比与预设文案（双主题主题设置共用）
 │  ├─ util/                  # EditorPrefs、诊断导出、缩略图/图片加载、XposedService 状态观察等
-│  ├─ editor/                # 卡面编辑器（包 io.github.ohmynfccard.ui.editor）
+│  ├─ editor/                # 卡面编辑器（包 io.github.sofa7320.ohmynfccard.ui.editor）
 │  │  ├─ EditorScreen.kt         # 入口：状态组装 + 预览/工作台/弹层挂载
 │  │  ├─ EditorModels.kt         # EditorTarget、ColorPickerRequest、EditorConsolePage
 │  │  ├─ EditorLogic.kt          # 颜色编解码、Sticker 列表 update/move、命名/字体摘要（纯函数）
@@ -83,7 +83,7 @@ app/src/main/java/io/github/ohmynfccard/
 │  └─ CardListShared.kt / AboutShared.kt / OpenSourceShared.kt / SharedThumbnails.kt / InjectionStatusShared.kt / LogExportShared.kt
 ├─ FaceRenderer.kt           # 卡面合成（预览 / 导出 / 钱包共用渲染管线）
 ├─ ImageProcessing.kt        # Lanczos3、背景模糊、缩放缓存等图像算法
-├─ FaceProvider.kt           # 只读 ContentProvider（authority: io.github.ohmynfccard.face）
+├─ FaceProvider.kt           # 只读 ContentProvider（authority: io.github.sofa7320.ohmynfccard.face）
 ├─ MainActivity.kt / SubpageActivities.kt
 app/src/main/resources/META-INF/xposed/   # API 102 模块元数据（module.prop / java_init.list / scope.list）
 app/src/main/assets/transit_logos/        # 交通联合贴纸预设官方标志

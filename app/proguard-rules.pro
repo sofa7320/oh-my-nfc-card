@@ -1,5 +1,5 @@
 # libxposed API 模块入口
--keep class io.github.ohmynfccard.hook.XposedEntry {
+-keep class io.github.sofa7320.ohmynfccard.hook.XposedEntry {
     <init>();
     *;
 }
