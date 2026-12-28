@@ -18,7 +18,7 @@ concurrency:
 env:
   COMPILE_SDK: '37.2'
   BUILD_TOOLS: '37.0.0'
-  GRADLE_VERSION: '9.9.3'
+  GRADLE_VERSION: '9.9.4'
   JAVA_VERSION: '21'
 
 jobs:
@@ -29,12 +29,12 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
@@ -76,7 +76,7 @@ jobs:
           sha256sum "$APK"
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: OhMyNfcCard-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
@@ -92,12 +92,12 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
@@ -120,13 +120,10 @@ jobs:
           "$SDKMANAGER" "platform-tools" || true
 
       - name: Set up Gradle ${{ env.GRADLE_VERSION }}
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
-      # Decode the release keystore from the repository secret (base64 PKCS12).
-      # If the secret is absent the Gradle release build falls back to debug signing,
-      # so forks/PRs still produce an installable APK.
       - name: Decode release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -157,7 +154,6 @@ jobs:
           if [ -z "$VERSION" ]; then echo "versionName not found" >&2; exit 1; fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           cp "$APK" "OhMyNfcCard-v${VERSION}.apk"
-          sha256sum "OhMyNfcCard-v${VERSION}.apk" > "OhMyNfcCard-v${VERSION}.apk.sha256"
 
           # Release body = this version's section from CHANGELOG.md (+ install/asset notes).
           python3 - "$VERSION" <<'PY'
@@ -170,33 +166,19 @@ jobs:
           # Strip release-process blockquotes (e.g. pre-release / PR workflow notes) from the public body.
           section = chr(10).join(line for line in section.split(chr(10)) if not line.lstrip().startswith('>')).strip()
           body = (
-              f"## 本次更新 · v{version}\n\n"
               f"{section}\n\n"
-              "---\n\n"
-              "## 安装 / 升级\n\n"
-              "- 需要 **root + LSPosed（Zygisk）**，作用域勾选 **荣耀钱包**（`com.hihonor.wallet`）。\n"
-              "- 安装后：LSPosed 启用模块 → 先打开一次「药做卡面」面板（初始化跨进程通道）→ 重启对应钱包。\n"
-              "- 本 Release 的 APK 为 **release 签名构建**；从旧版（debug 签名）升级前请先卸载旧版，之后同签名可直接覆盖升级。\n"
-              "- 版本号：`versionName` 见标题；`versionCode` 自动跟随 Git 提交数。\n\n"
-              "## 资产\n\n"
-              f"- `OhMyNfcCard-v{version}.apk`（release 签名）\n"
-              f"- `OhMyNfcCard-v{version}.apk.sha256`（校验用）\n"
-              "- `NOTICE.md`（第三方组件与许可声明）\n"
           )
           io.open('RELEASE_NOTES.md', 'w', encoding='utf-8').write(body)
           print('release notes written:', len(body), 'chars')
           PY
 
       - name: Create release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: v${{ env.VERSION }}
           tag_name: ${{ github.ref_name }}
           body_path: RELEASE_NOTES.md
-          # 早期开发阶段：版本先以 Pre-release 发布（稳定后再关闭）。
           prerelease: true
           make_latest: false
           files: |
-            OhMyNfcCard-v${{ env.VERSION }}.apk
-            OhMyNfcCard-v${{ env.VERSION }}.apk.sha256
-            NOTICE.md
+            OhMyNfcCard-v${{ env.VERSION }}-signed.apk
