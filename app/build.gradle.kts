@@ -33,7 +33,7 @@ android {
             abiFilters += "arm64-v8a"
         }
         versionCode = gitCommitCount
-        versionName = "1.0.0-rc.0"
+        versionName = "1.0.0"
 
         val libxposedVersion = libs.versions.libxposed.get()
         val dexkitVersion = libs.versions.dexkit.get()
