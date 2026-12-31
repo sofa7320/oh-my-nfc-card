@@ -6,8 +6,24 @@ import java.net.URLDecoder
 
 /** 注册 URL 到身份映射 */
 internal fun HookState.aliasUrl(url: String, identity: CardIdentity) {
-    urlToIdentity[url] = identity
-    normalizeUrl(url)?.let { urlToIdentity[it] = identity }
+    for (key in listOfNotNull(url, normalizeUrl(url)).distinct()) {
+        if (key in ambiguousUrls) continue
+        if (isUrlAliasConflict(urlToIdentity[key], identity)) {
+            // 多张实体卡共用同一封面（如门禁默认图）时 URL 无法唯一认卡；
+            // 宁可不替换也不能把 A 卡的卡面/名称套到 B 卡上
+            ambiguousUrls.add(key)
+            urlToIdentity.remove(key)
+            continue
+        }
+        urlToIdentity[key] = identity
+    }
+}
+
+/** 同一 URL 已映射到另一张持有不同真实 AID 的卡时视为冲突 */
+internal fun isUrlAliasConflict(existing: CardIdentity?, incoming: CardIdentity): Boolean {
+    existing ?: return false
+    if (existing.id.trim() == incoming.id.trim()) return false
+    return isAidIdentity(existing.id) && isAidIdentity(incoming.id)
 }
 
 /** 标准化 URL */

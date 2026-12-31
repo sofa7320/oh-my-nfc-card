@@ -14,6 +14,8 @@ import org.json.JSONObject
 internal fun HookState.lookupIdentity(view: View?, url: String): CardIdentity? {
     // RecyclerView 会复用视图，优先按 URL 查找
     val norm = normalizeUrl(url)
+    // 共享 URL 下视图可能被 RecyclerView 复用成另一张卡，viewToIdentity 同样不可信，直接放弃认卡
+    if (url in ambiguousUrls || (norm != null && norm in ambiguousUrls)) return null
     val byUrl = (if (norm != null) urlToIdentity[norm] else null) ?: urlToIdentity[url]
     if (byUrl != null) {
         if (view != null) viewToIdentity[view] = byUrl
@@ -58,6 +60,16 @@ internal fun resolveCardName(existingName: String?, incomingName: String?, ident
     }
 }
 
+/**
+ * 判断两张卡是否允许按同卡面 URL 合并。
+ * 仅用于把非 AID 占位别名并入真实 AID 记录（恰好一方为 AID）；双方都是 AID 时
+ * 属于共用默认封面的独立实体卡，双方都不是 AID 时无法判断谁是权威，均不合并。
+ */
+internal fun canDedupeByFaceUrl(existingIdentity: String, incomingIdentity: String): Boolean {
+    if (existingIdentity.trim() == incomingIdentity.trim()) return false
+    return isAidIdentity(existingIdentity) != isAidIdentity(incomingIdentity)
+}
+
 internal fun HookState.recordCard(identity: CardIdentity, faceUrl: String?, name: String = "", balance: CardBalance? = null) {
     // 只有主进程可以上报卡片
     // 子进程上报会把名称翻回默认值，并把本地自定义路径换回远程默认地址
@@ -87,6 +99,7 @@ internal fun HookState.recordCard(identity: CardIdentity, faceUrl: String?, name
         for ((k, v) in detected) {
             if (k == key) continue
             if (v.optString("type") != identity.type) continue
+            if (!canDedupeByFaceUrl(v.optString("identity"), identity.id)) continue
             val otherUrl = dedupeUrl(v.optString("faceUrl", ""))
             if (otherUrl != null && otherUrl == normUrl) {
                 duplicateKey = k
@@ -146,7 +159,7 @@ internal fun HookState.recordCard(identity: CardIdentity, faceUrl: String?, name
     }
 }
 
-private fun isAidIdentity(id: String): Boolean {
+internal fun isAidIdentity(id: String): Boolean {
     val v = id.trim().uppercase()
     if (v.length < 10) return false
     if (v.startsWith("A0000006")) return true
@@ -200,6 +213,7 @@ internal fun HookState.removeDetectedByIdentity(identityId: String, name: String
             if (type.isNotEmpty()) {
                 localCustomFace.remove("$type:$bizId")
                 aidType.remove(bizId)
+                forgetAuthoritativeName(authoritativeNames, bizId)
             }
         }
     }
