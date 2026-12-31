@@ -77,11 +77,14 @@ internal fun HookState.recordModelInner(card: Any?, url: String, className: Stri
         skippedNoIdentity.incrementAndGet()
         return
     }
+    val isEntrance = className.contains("EntranceCard")
     // 对权威行无 cardType 的门禁卡，为该 aid 建立类型族
-    if (className.contains("EntranceCard")) {
+    if (isEntrance) {
         aidType[identity.id]?.let { known ->
             if (known != identity.type) identity = identity.copy(type = known)
         }
+    } else if (!isPlaceholderCardName(meta.name, identity)) {
+        rememberAuthoritativeName(authoritativeNames, identity.id, meta.name)
     }
     aidType[identity.id] = identity.type
     aliasUrl(url, identity)
@@ -296,13 +299,19 @@ private fun HookState.persistEntranceCache() {
 internal fun HookState.reportEntrance(aid: String) {
     val meta = entranceMeta[aid] ?: return
     val type = aidType[aid] ?: if (ebikeText(meta.appCode)) "ebike" else "access"
-    val identity = CardIdentity(type, aid, meta.cardName.ifBlank { aid })
+    val name = resolveObservedCardName(
+        isEntranceModel = true,
+        ownName = meta.cardName,
+        authoritativeName = authoritativeNames[aid],
+        entranceName = meta.cardName,
+    )
+    val identity = CardIdentity(type, aid, name.ifBlank { aid })
     val face = entranceLocalOf(aid) ?: meta.cardImgUrl.takeIf { isHttpUrl(it) }
     if (face != null) {
-        urlMeta[face] = FaceMeta(meta.cardName, type, null)
+        urlMeta[face] = FaceMeta(name, type, null)
         aliasUrl(face, identity)
     }
-    recordCard(identity, face, meta.cardName)
+    recordCard(identity, face, name)
     if (face != null) handleFaceSource(identity, face)
 }
 
@@ -325,6 +334,10 @@ internal fun HookState.hookEntranceMeta(cl: ClassLoader) {
                         try {
                             val card = param.thisObject ?: return@safeAfter
                             val aid = updateEntranceMeta(card) ?: return@safeAfter
+                            // 显式改名是最新意图，必须刷新缓存，否则会被旧的 NfcCard 名称盖回去
+                            if (method.name == "setCardName") {
+                                rememberAuthoritativeName(authoritativeNames, aid, param.args.getOrNull(0) as? String)
+                            }
                             reportEntrance(aid)
                         } catch (_: Throwable) {
                         } finally {
@@ -389,11 +402,53 @@ internal fun HookState.hookLocalImgSetters(cl: ClassLoader) {
     }
 }
 
+/** 记录权威展示名；空名不覆盖已有值 */
+internal fun rememberAuthoritativeName(names: MutableMap<String, String>, aid: String, name: String?) {
+    val value = name?.trim().orEmpty()
+    if (aid.isBlank() || value.isEmpty() || value == aid) return
+    names[aid] = value
+}
+
+/** 删卡后清除，避免重新添加同 AID 卡时沿用旧名 */
+internal fun forgetAuthoritativeName(names: MutableMap<String, String>, aid: String) {
+    names.remove(aid)
+}
+
+/**
+ * 解析卡片展示名。
+ *
+ * OPPO 钱包改名后会立即写回 NfcCard.displayName（刷卡页与卡包列表均以此为准），
+ * 而本地 EntranceCard.cardName 可能仍滞留旧默认名（钱包分配的默认名）。
+ * 因此主卡模型优先取自身名称、缺省再回退 EntranceCard.cardName；
+ * EntranceCard 触发上报时若已有主卡模型的有效名称，则保留主卡名称避免被旧值覆盖。
+ */
+internal fun resolveObservedCardName(
+    isEntranceModel: Boolean,
+    ownName: String?,
+    authoritativeName: String?,
+    entranceName: String?,
+): String {
+    val own = ownName?.trim().orEmpty()
+    val auth = authoritativeName?.trim().orEmpty()
+    val ent = entranceName?.trim().orEmpty()
+    return if (isEntranceModel) {
+        auth.ifEmpty { own.ifEmpty { ent } }
+    } else {
+        own.ifEmpty { auth.ifEmpty { ent } }
+    }
+}
+
 internal fun HookState.metaOf(card: Any?, className: String): FaceMeta {
-    // 门禁重命名保存在 EntranceCard.cardName
-    // NfcCard.displayName 仍是默认值
-    val joinedName = firstGetter(card, "getAid")?.let { entranceMeta[it]?.cardName }?.ifBlank { null }
-    val name = joinedName ?: NAME_GETTERS.firstNotNullOfOrNull { g -> firstGetter(card, g) } ?: ""
+    val aid = firstGetter(card, "getAid")
+    val isEntrance = className.contains("EntranceCard")
+    val ownName = NAME_GETTERS.firstNotNullOfOrNull { g -> firstGetter(card, g) }
+        ?.takeUnless { aid != null && it == aid }
+    val name = resolveObservedCardName(
+        isEntranceModel = isEntrance,
+        ownName = ownName,
+        authoritativeName = aid?.let { authoritativeNames[it] },
+        entranceName = aid?.let { entranceMeta[it]?.cardName },
+    )
     val type = cardTypeOf(card, className)
     val balance = WalletBalanceExtractors.forWalletPackage(walletPackage)?.extract(card)
     return FaceMeta(name, type, balance)

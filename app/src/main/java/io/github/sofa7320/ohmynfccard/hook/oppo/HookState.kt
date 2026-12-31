@@ -50,11 +50,15 @@ internal object HookState {
     val viewToIdentity = Collections.synchronizedMap(WeakHashMap<View, CardIdentity>())
     val viewToLastUrl = Collections.synchronizedMap(WeakHashMap<View, String>())
     val urlToIdentity = ConcurrentHashMap<String, CardIdentity>()
+    /** 被多张不同 AID 卡共用、无法按 URL 认卡的地址 */
+    val ambiguousUrls: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** 每个卡面 URL 对应观测到的元数据 */
     val urlMeta = ConcurrentHashMap<String, FaceMeta>()
 
     val entranceMeta = ConcurrentHashMap<String, EntranceMeta>()
+    /** 主卡模型（NfcCard / PayCardInfo 等）观测到的权威展示名，按 AID 索引 */
+    val authoritativeNames = ConcurrentHashMap<String, String>()
     val aidType = ConcurrentHashMap<String, String>()
 
     val bitmapCache = ConcurrentHashMap<String, Bitmap>()
